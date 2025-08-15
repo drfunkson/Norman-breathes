@@ -1,0 +1,537 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Norman – Shared Breathing Logger</title>
+  <style>
+    :root{
+      --bg:#f7f7fb; --card:#fff; --ink:#111; --muted:#666; --ink2:#333;
+      --green:#2ecc71; --yellow:#f1c40f; --red:#e74c3c; --brand:#6b5cf6;
+      --shadow:0 8px 24px rgba(0,0,0,.08); --radius:20px;
+    }
+    *{box-sizing:border-box}
+    body{margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial; color:var(--ink); background:var(--bg);}
+    header{padding:24px 16px 0; max-width:1100px; margin:0 auto;}
+    h1{margin:0 0 8px 0; font-size:clamp(22px,4vw,36px);}
+    .subtitle{color:var(--muted); margin-bottom:8px;}
+    .settings{font-size:13px; color:var(--muted);}
+    .grid{display:grid; gap:16px; grid-template-columns:1fr; padding:16px; max-width:1100px; margin:0 auto;}
+    @media(min-width:980px){ .grid{grid-template-columns:1fr 1fr;} }
+    .card{background:var(--card); border-radius:var(--radius); box-shadow:var(--shadow); padding:16px;}
+    .photo-wrap{display:flex; flex-direction:column; gap:12px; align-items:center; text-align:center;}
+    .photo{width:100%; aspect-ratio:4/3; border-radius:16px; overflow:hidden; background:#eee; display:grid; place-items:center;}
+    .photo img{max-width:100%; max-height:220px; object-fit:cover; display:block;}
+    .upload{display:inline-block; padding:8px 12px; background:#eee; border-radius:10px; cursor:pointer; font-size:14px;}
+    input[type=file]{display:none;}
+    .tap{display:grid; gap:10px;}
+    .tap-screen{display:grid; place-items:center; border:2px solid #ececff; background:linear-gradient(180deg,#fff,#f0f0ff); border-radius:22px; padding:20px; min-height:260px; user-select:none; touch-action:manipulation;}
+    .tap-btn{font-size:clamp(20px,6vw,36px); padding:18px 28px; border:none; border-radius:999px; background:var(--brand); color:#fff; box-shadow:0 12px 24px rgba(107,92,246,.25);}
+    .row{display:flex; gap:10px; flex-wrap:wrap; align-items:center; justify-content:center; margin-top:10px;}
+    .pill{padding:8px 12px; border-radius:999px; background:#f1f1f8; font-weight:600; min-width:80px; text-align:center;}
+    .controls{display:flex; gap:8px; flex-wrap:wrap; justify-content:center;}
+    .btn{padding:10px 14px; border-radius:12px; border:1px solid #e0e0ee; background:#fff; cursor:pointer; font-size:14px;}
+    .btn.primary{background:var(--brand); color:#fff; border:none;}
+    .modes{display:flex; gap:8px; flex-wrap:wrap; justify-content:center; margin-top:6px;}
+    .mode{padding:6px 10px; border-radius:999px; border:1px dashed #d0d0e6; cursor:pointer; font-size:14px;}
+    .mode.active{background:#e9e9ff; border-color:#bdbdf7;}
+    .legend{display:flex; gap:10px; align-items:center; justify-content:center; flex-wrap:wrap; color:var(--ink2);}
+    .dot{width:12px; height:12px; border-radius:50%; display:inline-block; margin-right:6px; vertical-align:middle;}
+    .g{background:var(--green)} .y{background:var(--yellow)} .r{background:var(--red)}
+    table{width:100%; border-collapse:collapse;}
+    th,td{padding:10px 8px; border-bottom:1px solid #eee; text-align:left; font-size:14px;}
+    tr:last-child td{border-bottom:none;}
+    .status{display:inline-flex; align-items:center; gap:6px; padding:4px 8px; border-radius:999px; font-weight:600;}
+    .status.g{background:rgba(46,204,113,.12); color:#1e824c;}
+    .status.y{background:rgba(241,196,15,.16); color:#8a6d00;}
+    .status.r{background:rgba(231,76,60,.14); color:#8a2b25;}
+    .tools{display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; margin:6px 0;}
+    canvas{width:100%; height:260px; background:#fff; border-radius:16px; box-shadow:var(--shadow);}
+    .footer{max-width:1100px; margin:24px auto; color:var(--muted); padding:0 16px 32px;}
+    .small{font-size:12px; color:var(--muted);}
+    .settings-panel{background:#fff; border-radius:14px; padding:10px; box-shadow:var(--shadow); display:grid; gap:8px; margin-top:8px;}
+    .settings-panel input{width:100%; padding:8px; border:1px solid #e0e0ee; border-radius:8px; font-size:13px;}
+    .settings-actions{display:flex; gap:8px; flex-wrap:wrap;}
+    .banner{padding:8px 12px; background:#fff8d6; border:1px solid #ffe99a; border-radius:10px; font-size:13px; color:#7a6500; display:inline-block;}
+  
+    .titlebar{display:flex; align-items:center; gap:12px;}
+    .titlebar img.thumb{width:64px; height:64px; border-radius:12px; object-fit:cover; box-shadow:0 4px 10px rgba(0,0,0,.08);}
+    @media (min-width: 700px){ .titlebar img.thumb{width:72px; height:72px;} }
+    
+    .gear{position:absolute; top:14px; right:16px; width:28px; height:28px; border-radius:50%; display:grid; place-items:center;
+      background:#ffffffcc; border:1px solid #e7e7ef; cursor:pointer; box-shadow:0 2px 8px rgba(0,0,0,.06);}
+    .gear svg{width:18px; height:18px; opacity:.8}
+    header{position:relative}
+    .settings{display:none} /* hidden by default; toggled by gear */
+    </style>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <header style="padding-bottom:8px">
+<button id="toggleSettings" class="gear" title="Settings" aria-label="Settings">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06A2 2 0 1 1 7.04 3.3l.06.06c.46.46 1.13.6 1.73.39.55-.2 1-.65 1.2-1.2V3a2 2 0 1 1 4 0v.09c.2.55.65 1 1.2 1.2.6.21 1.27.07 1.73-.39l.06-.06A2 2 0 1 1 21.3 7.04l-.06.06c-.46.46-.6 1.13-.39 1.73.2.55.65 1 1.2 1.2H22a2 2 0 1 1 0 4h-.09c-.55.2-1 .65-1.2 1.2Z" stroke-width="1"/></svg>
+</button>
+
+    <div class="titlebar"><img class="thumb" src="data:image/jpeg;base64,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" alt="Norman"><h1>Norman’s Shared Breathing Logger</h1></div>
+    <div class="subtitle">Shared log for both of you — see entries in real-time.</div>
+    <div class="settings">
+      <span class="banner">Setup required: paste your Supabase keys below (one-time).</span>
+      <div class="settings-panel">
+        <label>Supabase URL<input id="sbUrl" placeholder="https://YOUR-PROJECT.supabase.co"></label>
+        <label>Supabase anon key<input id="sbKey" placeholder="ey... (anon public key)"></label>
+        <label>Household ID (anything hard to guess)<input id="householdId" placeholder="e.g., norman-5bd1c8d8"></label>
+<label>Your name/label (shows as "By")<input id="whoLabel" placeholder="e.g., Alice"></label>
+<div id="connStatus" class="small" style="margin-top:4px; color:#7a6500;">Status: Disconnected</div>
+        <div class="settings-actions">
+  <button class="btn primary" id="saveCreds">Save & Connect</button>
+  <button class="btn" id="testInsert">Test Insert</button>
+  <button class="btn" id="disconnect">Disconnect</button>
+</div>
+        <div class="small">Tip: Use the same Household ID on both phones to share a log. Keep it private.</div>
+      </div>
+    </div>
+  </header>
+
+  <main class="grid">
+<section class="card tap">
+      <div class="tap-screen">
+        <button id="tapBtn" class="tap-btn" disabled>Tap Breath</button>
+        <div class="row">
+          <div class="pill">Taps: <span id="tapCount">0</span></div>
+          <div class="pill">Elapsed: <span id="elapsed">0.0</span>s</div>
+          <div class="pill">BPM: <span id="bpm">—</span></div>
+        </div>
+        <div class="modes" id="modes">
+          <span class="mode active" data-seconds="15">15s</span>
+          <span class="mode" data-seconds="30">30s</span>
+          <span class="mode" data-seconds="60">60s</span>
+          <span class="mode" data-seconds="0">Free</span>
+        </div>
+      </div>
+      <div class="controls">
+        <button class="btn primary" id="start">Start</button>
+        <button class="btn" id="reset" disabled>Reset</button>
+        <button class="btn" id="save" disabled>Save Now</button>
+      </div>
+      <div class="legend small">
+        <span><i class="dot g"></i> ≤30 (Normal)</span>
+        <span><i class="dot y"></i> 31–34 (High end)</span>
+        <span><i class="dot r"></i> ≥35 (Above)</span>
+      </div>
+    </section>
+
+    <section class="card" style="grid-column:1 / -1">
+      <div class="tools">
+        <button class="btn" id="exportCsv">Export CSV</button>
+        <button class="btn" id="clearAll">Clear Local Cache</button>
+      </div>
+      <canvas id="chart" height="320"></canvas>
+      <div class="small" id="avgInfo" style="margin-top:8px"></div>
+    </section>
+
+    <section class="card" style="grid-column:1 / -1">
+      <h3 style="margin:0 0 8px 0">Shared Log</h3>
+      <table id="logTable" aria-label="Breathing log">
+        <thead><tr><th>Date & Time</th><th>BPM</th><th>Notes</th><th>By</th><th>Status</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </section>
+  </main>
+
+  <div class="footer small">
+    Tip: For accuracy, do 60s when you can. Consistent readings ≥35 BPM or rising trends warrant a call to your vet.
+  </div>
+<div class="footer small" style="max-width:1100px; margin:-10px auto 24px; padding:0 16px;">
+If Save & Connect works but entries don't appear live, enable **Realtime** on your table: Database → Replication → Publications → `supabase_realtime` → add table `rrr_logs`.
+</div>
+
+<script>
+(function(){
+  // ---------- Local storage keys ----------
+  const K = {
+    creds: 'norman_shared_supabase_creds',
+    photo: 'norman_shared_photo',
+    cache: 'norman_shared_cache'
+  };
+
+  // ---------- Photo (embedded default; replaceable locally) ----------
+  (function initPhoto(){
+    const img = document.getElementById('photoImg');
+    const input = document.getElementById('photoInput');
+    if (!img || !input) { return; } // Photo card removed: skip
+    const DEFAULT_IMG = "";
+    const saved = localStorage.getItem(K.photo);
+    img.src = saved || DEFAULT_IMG;
+    async function compressImage(file, maxSize=1600, quality=0.85){
+      const dataURL = await new Promise((res, rej)=>{ const fr=new FileReader(); fr.onload=e=>res(e.target.result); fr.onerror=rej; fr.readAsDataURL(file); });
+      const im = await new Promise((res, rej)=>{ const o=new Image(); o.onload=()=>res(o); o.onerror=rej; o.src=dataURL; });
+      const scale = Math.min(1, maxSize/Math.max(im.width, im.height));
+      const w = Math.round(im.width*scale), h = Math.round(im.height*scale);
+      const c = document.createElement('canvas'); c.width=w; c.height=h; c.getContext('2d').drawImage(im,0,0,w,h);
+      return c.toDataURL('image/jpeg', quality);
+    }
+    input.addEventListener('change', async (e)=>{
+      const f = e.target.files[0]; if(!f) return;
+      try{ const small = await compressImage(f); img.src = small; localStorage.setItem(K.photo, small); }catch{ /* ignore */ }
+    });
+  })();
+
+  // ---------- Supabase setup ----------
+  let supabase = null;
+  let creds = loadCreds();
+  let householdId = creds?.householdId || '';
+  let whoLabel = creds?.label || '';
+  const statusEl = document.getElementById('connStatus');
+  function setStatus(s, color){ if(statusEl){ statusEl.textContent = 'Status: ' + s; statusEl.style.color = color || '#7a6500'; }}
+  function hideSave(){ const el=document.getElementById('saveCreds'); if(el){ el.style.display='none'; } }
+
+  function loadCreds(){
+    try{ return JSON.parse(localStorage.getItem(K.creds) || '{}'); }catch{ return {}; }
+  }
+  function saveCreds(c){
+    localStorage.setItem(K.creds, JSON.stringify(c));
+  }
+
+  // Settings UI
+  (function(){
+    const url = document.getElementById('sbUrl');
+    const key = document.getElementById('sbKey');
+    const hh = document.getElementById('householdId');
+    const wl = document.getElementById('whoLabel');
+    const btnSave = document.getElementById('saveCreds');
+    const btnDisc = document.getElementById('disconnect');
+    const btnTest = document.getElementById('testInsert');
+
+    if (creds?.url) url.value = creds.url;
+    if (creds?.key) key.value = creds.key;
+    if (creds?.householdId) hh.value = creds.householdId;
+    if (creds?.label) wl.value = creds.label;
+    // Auto-connect if creds already saved
+    if (url.value && key.value && hh.value) {
+      setStatus('Connecting...', '#555');
+      hideSave();
+      (async ()=>{ await connectSupabase(); await fullRefresh(); })();
+    }
+
+    btnSave.addEventListener('click', async ()=>{
+      const c = { url: url.value.trim(), key: key.value.trim(), householdId: hh.value.trim(), label: wl.value.trim() };
+      if (!c.url || !c.key || !c.householdId){ alert('Please fill URL, anon key, and Household ID.'); return; }
+      saveCreds(c);
+      creds = c; householdId = c.householdId; whoLabel = c.label || 'anon';
+      setStatus('Connecting...', '#555'); hideSave();
+      await connectSupabase();
+      await fullRefresh();
+    });
+
+    btnDisc.addEventListener('click', ()=>{
+      localStorage.removeItem(K.creds);
+      if (supabase && supabase.removeAllChannels) supabase.removeAllChannels();
+      supabase = null; creds = {}; householdId = '';
+      setStatus('Disconnected', '#7a6500');
+      alert('Disconnected. You can still use local logging, but sharing is off.');
+    });
+
+    btnTest.addEventListener('click', async ()=>{
+      if (!supabase || !householdId){ alert('Connect first (Save & Connect).'); return; }
+      try{
+        const probe = { household_id: householdId, ts: Date.now(), bpm: 29, notes: 'TEST', who: whoLabel || 'tester' };
+        const { error } = await supabase.from('rrr_logs').insert(probe);
+        if (error) throw error;
+        alert('Test insert succeeded. Check your table to confirm.');
+        await fullRefresh();
+      }catch(e){ alert('Test insert failed: '+ (e.message||e)); }
+    });
+  })();
+
+  async function connectSupabase(){
+    if (!creds?.url || !creds?.key){ setStatus('Disconnected', '#7a6500'); return; }
+    try{
+      supabase = window.supabase.createClient(creds.url, creds.key, { realtime: { params: { eventsPerSecond: 5 }}});
+      setStatus('Connecting...', '#555');
+      // Probe a simple select to validate URL/key/table
+      const { data, error } = await supabase.from('rrr_logs').select('id').limit(1);
+      if (error) throw error;
+      setStatus('Connected', '#2e7d32'); hideSave();
+      // Realtime subscribe
+      try{
+        const channel = supabase.channel('rrr_changes')
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'rrr_logs', filter: `household_id=eq.${householdId}` }, payload => { fullRefresh(); })
+          .subscribe((status)=>{ /* noop */ });
+      }catch(e){ setStatus('Connected (Realtime off?). Enable Realtime on table.', '#7a6500'); }
+    }catch(e){
+      setStatus('Error: ' + (e.message||e), '#c62828');
+      alert('Could not connect to Supabase. Check URL & anon key.');
+    }
+  }
+
+  // ---------- Measurement ----------
+  let taps=0, startAt=null, tickHandle=null, modeSec=15, running=false;
+
+  function elapsed(){ return startAt ? (Date.now()-startAt)/1000 : 0; }
+  function currentBpm(){ const e=elapsed(); return e>0 ? Math.round(taps/e*60) : 0; }
+
+  function setRunning(r){
+    running = r;
+    document.getElementById('tapBtn').disabled = !r;
+    document.getElementById('reset').disabled = !r;
+    document.getElementById('save').disabled = !r;
+    document.getElementById('start').disabled = r;
+  }
+  function updateReadout(){
+    document.getElementById('tapCount').textContent = String(taps);
+    document.getElementById('elapsed').textContent = elapsed().toFixed(1);
+    const b = currentBpm();
+    document.getElementById('bpm').textContent = b>0 ? b : '—';
+  }
+  function tick(){
+    updateReadout();
+    if (modeSec>0 && elapsed()>=modeSec){
+      stopAndSave();
+    }
+  }
+  function start(){
+    taps=0; startAt=Date.now(); setRunning(true); updateReadout();
+    if (tickHandle) clearInterval(tickHandle);
+    tickHandle = setInterval(tick, 100);
+  }
+  function reset(){ taps=0; startAt=Date.now(); updateReadout(); }
+  function stop(){
+    if (tickHandle) clearInterval(tickHandle); tickHandle=null;
+    setRunning(false);
+  }
+  async function stopAndSave(){
+    stop();
+    const e = elapsed();
+    if (e < 8){ alert('Reading too short. Try at least 8 seconds.'); return; }
+    const bpm = currentBpm();
+    const notes = prompt('Notes (e.g., asleep, hot day, not purring):','') || '';
+    const who = (creds?.label || whoLabel || 'anon');
+    const rec = { household_id: householdId || 'local-only', ts: Date.now(), bpm, notes, who };
+
+    // Save online if connected
+    if (supabase && householdId){
+      try{
+        const { error } = await supabase.from('rrr_logs').insert(rec);
+        if (error) throw error;
+      }catch(e){
+        console.warn('Online save failed, caching locally', e);
+        cacheLocal(rec);
+      }
+    } else {
+      cacheLocal(rec);
+    }
+    await fullRefresh();
+  }
+  function cacheLocal(rec){
+    try{
+      const a = JSON.parse(localStorage.getItem(K.cache)||'[]');
+      a.unshift(rec);
+      localStorage.setItem(K.cache, JSON.stringify(a));
+    }catch{}
+  }
+
+  document.getElementById('start').addEventListener('click', start);
+  document.getElementById('reset').addEventListener('click', reset);
+  document.getElementById('save').addEventListener('click', stopAndSave);
+  document.getElementById('tapBtn').addEventListener('click', ()=>{ if(!running) return; taps++; updateReadout(); });
+
+  Array.from(document.querySelectorAll('#modes .mode')).forEach(m=>{
+    m.addEventListener('click', ()=>{
+      Array.from(document.querySelectorAll('#modes .mode')).forEach(x=>x.classList.remove('active'));
+      m.classList.add('active'); modeSec = +m.dataset.seconds;
+    });
+  });
+
+  // ---------- Data fetch/merge ----------
+  function statusFor(bpm){
+    if (bpm >= 35) return {k:'r', label:'Above normal'};
+    if (bpm >= 31) return {k:'y', label:'High end of normal'};
+    return {k:'g', label:'Normal'};
+  }
+  function fmtDate(d){ return new Date(d).toLocaleString([], {year:'numeric', month:'short', day:'2-digit', hour:'2-digit', minute:'2-digit'}); }
+
+  async function fetchRemote(){
+    if (!supabase || !householdId) return [];
+    try{
+      const { data, error } = await supabase.from('rrr_logs').select('*').eq('household_id', householdId).order('ts', { ascending:false }).limit(500);
+      if (error) throw error;
+      return data || [];
+    }catch(e){ console.warn('Fetch remote failed', e); return []; }
+  }
+
+  function readCache(){
+    try{ return JSON.parse(localStorage.getItem(K.cache)||'[]'); }catch{ return []; }
+  }
+
+  function mergeEntries(remote, cached){
+    const map = new Map();
+    for (const r of [...remote, ...cached]){
+      const key = r.ts + '|' + (r.notes||'') + '|' + r.bpm;
+      if (!map.has(key)) map.set(key, r);
+    }
+    // sort desc by ts
+    return Array.from(map.values()).sort((a,b)=>b.ts - a.ts);
+  }
+
+  async function fullRefresh(){
+    const remote = await fetchRemote();
+    const cached = readCache();
+    const rows = mergeEntries(remote, cached);
+    renderTable(rows); drawChart(rows); showAverages(rows);
+  }
+
+  // ---------- Renderers ----------
+  function renderTable(rows){
+    const tbody = document.querySelector('#logTable tbody'); tbody.innerHTML='';
+    if (!rows.length){
+      const tr=document.createElement('tr'); const td=document.createElement('td'); td.colSpan=5; td.textContent='No readings yet.'; tr.appendChild(td); tbody.appendChild(tr); return;
+    }
+    for (const r of rows){
+      const tr = document.createElement('tr');
+      const st = statusFor(r.bpm);
+      tr.innerHTML = `<td>${fmtDate(r.ts)}</td>
+                      <td><strong>${r.bpm}</strong></td>
+                      <td>${(r.notes||'')}</td>
+                      <td>${r.who||''}</td>
+                      <td><span class="status ${st.k}">${st.label}</span></td>`;
+      tbody.appendChild(tr);
+    }
+  }
+
+  document.getElementById('exportCsv').addEventListener('click', async ()=>{
+    const remote = await fetchRemote();
+    const cached = readCache();
+    const rows = mergeEntries(remote, cached);
+    const header = 'timestamp_iso,bpm,notes,by\n';
+    const body = rows.map(r=>`${new Date(r.ts).toISOString()},${r.bpm},"${(r.notes||'').replace(/"/g,'""')}",${r.who||''}`).join('\n');
+    const blob = new Blob([header+body], {type:'text/csv'});
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'norman_shared_rrr_log.csv'; a.click();
+  });
+
+  document.getElementById('clearAll').addEventListener('click', ()=>{
+    if (!confirm('Clear local cached readings? (Online entries remain)')) return;
+    localStorage.setItem(K.cache, '[]');
+    fullRefresh();
+  });
+
+  function dailyAverages(rows, lastNDays=28){
+    const byDate = new Map();
+    for (const r of rows){
+      const d = new Date(r.ts); d.setHours(0,0,0,0);
+      const key = d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+      if (!byDate.has(key)) byDate.set(key, []);
+      byDate.get(key).push(r.bpm);
+    }
+    const labels = [], values = [];
+    for (let i=lastNDays-1; i>=0; i--){
+      const d = new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate()-i);
+      const key = d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+      labels.push(d);
+      const arr = byDate.get(key)||[];
+      values.push(arr.length ? Math.round(arr.reduce((a,b)=>a+b,0)/arr.length) : null);
+    }
+    return {labels, values};
+  }
+
+  function drawChart(rows=[]){
+    const canvas = document.getElementById('chart'); const ctx = canvas.getContext('2d');
+    const ratio = window.devicePixelRatio || 1;
+    const width = canvas.clientWidth * ratio; const height = canvas.clientHeight * ratio;
+    canvas.width = width; canvas.height = height;
+    const {labels, values} = dailyAverages(rows, 28);
+    ctx.clearRect(0,0,width,height);
+    const pad = {l:50, r:16, t:20, b:28};
+    const minV = 20, maxV = 40;
+    const x0 = pad.l, x1 = width - pad.r;
+    const y0 = height - pad.b, y1 = pad.t;
+    const W = x1 - x0, H = y0 - y1;
+
+    ctx.strokeStyle='#efeff6'; ctx.lineWidth=1;
+    for (let v=minV; v<=maxV; v+=5){
+      const y = y0 - (v-minV)/(maxV-minV)*H;
+      ctx.beginPath(); ctx.moveTo(x0,y); ctx.lineTo(x1,y); ctx.stroke();
+      ctx.fillStyle='#9aa'; ctx.font = `${12*ratio}px system-ui,-apple-system,Segoe UI,Roboto`;
+      ctx.fillText(v.toString(), x0-34, y+4);
+    }
+    function lineAt(v,color){
+      const y = y0 - (v-minV)/(maxV-minV)*H;
+      ctx.strokeStyle=color; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(x0,y); ctx.lineTo(x1,y); ctx.stroke();
+    }
+    lineAt(30, 'rgba(46,204,113,.9)'); lineAt(35, 'rgba(231,76,60,.9)');
+
+    ctx.fillStyle='#9aa'; ctx.textAlign='center';
+    for (let i=0;i<labels.length;i++){
+      const d = labels[i];
+      if (d.getDay()===1){
+        const x = x0 + (i/(labels.length-1))*W;
+        ctx.fillText(d.toLocaleDateString([], {month:'short', day:'2-digit'}), x, y0+18);
+        ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, y1); ctx.strokeStyle='#f3f3fb'; ctx.stroke();
+      }
+    }
+    if (!values.some(v=>v!=null)){
+      ctx.fillStyle='#888'; ctx.textAlign='center';
+      ctx.fillText('No readings yet — last 28 days will appear here.', width/2, height/2);
+      return;
+    }
+    ctx.strokeStyle='#6b5cf6'; ctx.lineWidth=3; ctx.lineJoin='round'; ctx.lineCap='round';
+    let started=false;
+    for (let i=0; i<values.length; i++){
+      if (values[i]==null) continue;
+      const x = x0 + (i/(labels.length-1))*W;
+      const y = y0 - (values[i]-minV)/(maxV-minV)*H;
+      if (!started){ ctx.beginPath(); ctx.moveTo(x,y); started=true; } else { ctx.lineTo(x,y); }
+    }
+    if (started) ctx.stroke();
+    for (let i=0; i<values.length; i++){
+      if (values[i]==null) continue;
+      const x = x0 + (i/(labels.length-1))*W;
+      const y = y0 - (values[i]-minV)/(maxV-minV)*H;
+      ctx.beginPath(); ctx.arc(x,y, 4*ratio, 0, Math.PI*2); ctx.fill();
+    }
+  }
+
+  function showAverages(rows=[]){
+    const cutoff = Date.now() - 7*24*3600*1000;
+    const last7 = rows.filter(r=>r.ts>=cutoff).map(r=>r.bpm);
+    let msg = 'Weekly average: —';
+    if (last7.length){
+      const avg = Math.round(last7.reduce((a,b)=>a+b,0)/last7.length);
+      const st = statusFor(avg);
+      msg = `Weekly average (last 7 days): ${avg} BPM – ${st.label}`;
+    }
+    document.getElementById('avgInfo').textContent = msg;
+  }
+
+  
+  // Settings toggle: show/hide the panel with the gear button
+  (function(){
+    const gear = document.getElementById('toggleSettings');
+    const panel = document.querySelector('.settings');
+    if (gear && panel){
+      gear.addEventListener('click', ()=>{
+        const vis = getComputedStyle(panel).display !== 'none';
+        panel.style.display = vis ? 'none' : 'block';
+      });
+    }
+    // Auto-show settings if no saved creds yet
+    const saved = localStorage.getItem('norman_shared_supabase_creds');
+    if (!saved && panel){ panel.style.display = 'block'; }
+  })();
+
+  // Kick off: connect if creds exist
+  (async function init(){
+    // preload default image
+    document.getElementById('photoImg').src = "data:image/jpeg;base64,";
+    if (creds?.url && creds?.key && creds?.householdId){
+      await connectSupabase();
+      await fullRefresh();
+    } else {
+      // show local cache only
+      const rows = readCache();
+      renderTable(rows); drawChart(rows); showAverages(rows);
+    }
+  })();
+})();
+</script>
+</body>
+</html>
